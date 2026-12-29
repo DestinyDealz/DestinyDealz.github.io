@@ -1,0 +1,13 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.euphoricspace.com",
+    "sha256_cert_fingerprints": [
+      "D6:5C:D1:F5:B4:86:37:34:FE:C2:1D:B7:95:72:A9:37:EF:25:BF:3D:68:AE:2E:FC:0E:BE:C2:D9:A6:C0:EB:50",
+      "9F:E0:7A:20:BD:4C:B1:DC:9F:BC:45:C7:75:F4:9B:A4:5B:EA:D7:E2:B0:DD:4F:D8:25:D2:11:6A:07:C1:99:15",
+      "92:DE:06:33:BA:6C:F7:A0:11:33:75:B7:4B:4D:8A:6A:C7:DE:8A:2D:2D:24:93:94:E6:0D:DF:C0:9C:11:55:F9",
+      "5C:42:3E:45:14:06:DC:A2:25:4D:E9:D6:88:20:E7:FD:3A:D1:AC:6E:F3:C3:D5:DA:34:42:46:7A:22:1C:C4:5E"
+    ]
+  }
+}]
