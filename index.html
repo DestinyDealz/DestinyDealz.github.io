@@ -88,8 +88,8 @@ h1{margin:0;font-size:clamp(2.2rem,9vw,4.6rem);font-weight:800;letter-spacing:.0
 .sm{font-size:.85rem!important;padding:.6rem 1.3rem!important}
 </style>
 <script>/* GOOGLE PLAY RULE: inside the Play Store app, in-game PayPal purchases are hidden (Google requires Play Billing there). On your website PayPal works normally. */
-(function(){var inApp=false;try{inApp=document.referrer.indexOf('android-app://')===0||sessionStorage.getItem('es-app')==='1';if(inApp)sessionStorage.setItem('es-app','1');if(!inApp&&matchMedia('(display-mode: standalone)').matches&&/Android/i.test(navigator.userAgent))inApp=true}catch(e){}
-window.IN_PLAY_APP=inApp;if(inApp){var s=document.createElement('style');s.textContent='#buyb,#pp,#pps,#ppsb,#subr,#subx{display:none!important}';document.head.appendChild(s)}})();</script>
+(function(){var inApp=false;try{inApp=document.referrer.indexOf('android-app://')===0||sessionStorage.getItem('es-app')==='1';if(/Android.*; wv\)/.test(navigator.userAgent))inApp=true;if(inApp)sessionStorage.setItem('es-app','1');if(!inApp&&matchMedia('(display-mode: standalone)').matches&&/Android/i.test(navigator.userAgent))inApp=true}catch(e){}
+window.IN_PLAY_APP=inApp;if(inApp){var s=document.createElement('style');s.id='appcss';s.textContent='#buyb,#pp,#pps,#ppsb,#subr,#subx{display:none!important}';document.head.appendChild(s)}})();</script>
 <style>/* tall phones (e.g. Xperia 21:9): keep text clear of the status bar / notch / app header */
 #ov,#st,#pp{padding-top:calc(env(safe-area-inset-top,0px) + 1.2rem)!important;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 1rem)!important}
 #ov{padding-left:max(1rem,env(safe-area-inset-left,0px));padding-right:max(1rem,env(safe-area-inset-right,0px))}
@@ -589,9 +589,9 @@ const ppMsg=(m,bad)=>{$('ppm').textContent=m;$('ppm').style.color=bad?'#ff8a8a':
 function ppR(){
   const base=PACKS[0][1]/+PACKS[0][2];let h='';
   PACKS.forEach((k,i)=>{const bon=Math.round((k[1]/+k[2]/base-1)*100),tag=i===2?'POPULAR':i===4?'BEST VALUE':'';
-    h+='<button class="pk'+(i===ppSel?' on':'')+'" data-i="'+i+'">'+(tag?'<span class="tag">'+tag+'</span>':'')+'<div><b>'+k[0]+'</b><small>'+k[1].toLocaleString()+' POINTS'+(bon>0?'  ·  +'+bon+'% BONUS':'')+'</small></div><span class="pr">$'+k[2]+'</span></button>'});
+    h+='<button class="pk'+(i===ppSel?' on':'')+'" data-i="'+i+'">'+(tag?'<span class="tag">'+tag+'</span>':'')+'<div><b>'+k[0]+'</b><small>'+k[1].toLocaleString()+' POINTS'+(bon>0?'  ·  +'+bon+'% BONUS':'')+'</small></div><span class="pr">'+(k[3]||'$'+k[2])+'</span></button>'});
   $('ppl').innerHTML=h;$('ppbal').textContent='YOUR POINTS: '+SV.pts.toLocaleString();
-  const k=PACKS[ppSel];$('ppsel').textContent='SELECTED: '+k[0]+'  ·  '+k[1].toLocaleString()+' PTS  ·  $'+k[2]+' '+PP_CUR;
+  const k=PACKS[ppSel];$('ppsel').textContent='SELECTED: '+k[0]+'  ·  '+k[1].toLocaleString()+' PTS  ·  '+(k[3]||'$'+k[2]+' '+PP_CUR);
 }
 function ppLoad(){
   if(window.paypal){ppBtns();return}
@@ -665,6 +665,45 @@ function subBtns(){
 function ppTab(n){$('tb1').classList.toggle('on',n===1);$('tb2').classList.toggle('on',n===2);$('p1').hidden=n!==1;$('pps').hidden=n!==2;ppMsg('');if(n===2)subR();else ppR()}
 $('tb1').onclick=e=>{e.stopPropagation();ppTab(1)};$('tb2').onclick=e=>{e.stopPropagation();ppTab(2)};
 $('buyb').onclick=e=>{e.stopPropagation();subCheck();ppTab(1);$('pp').hidden=false;ppLoad()};
+/* ===== GOOGLE PLAY BILLING (Play Store app only; the website keeps PayPal) =====
+   Create these ONE-TIME products in Play Console with exactly these IDs: */
+const PLAY_IDS=['points_pocket','points_cadet','points_pilot','points_captain','points_admiral'];
+if(window.IN_PLAY_APP)(async()=>{
+  if(!window.getDigitalGoodsService||!window.PaymentRequest)return; /* no billing: buy button stays hidden */
+  let gp,items;
+  try{gp=await window.getDigitalGoodsService('https://play.google.com/billing');items=await gp.getDetails(PLAY_IDS)}catch(e){console.warn('Play Billing unavailable',e);return}
+  if(PLAY_IDS.some(id=>!items.find(x=>x.itemId===id))){console.warn('Missing Play products',items);return}
+  PLAY_IDS.forEach((id,i)=>{const p=items.find(x=>x.itemId===id).price;PACKS[i][2]=p.value;
+    PACKS[i][3]=new Intl.NumberFormat(navigator.language,{style:'currency',currency:p.currency}).format(+p.value)});
+  async function give(id,token){ /* add points once, then consume so the pack can be bought again */
+    const i=PLAY_IDS.indexOf(id);if(i<0)return;
+    if(SV.ord.indexOf(token)<0){SV.ord.push(token);SV.pts+=PACKS[i][1];sv();bank();ppR();
+      ppMsg('THANK YOU! +'+PACKS[i][1].toLocaleString()+' POINTS ADDED')}
+    await gp.consume(token);
+  }
+  async function restore(){try{for(const p of await gp.listPurchases())await give(p.itemId,p.purchaseToken)}catch(e){console.warn(e)}}
+  let busy=false;
+  async function buy(){
+    if(busy)return;busy=true;ppMsg('');
+    const i=ppSel;let res;
+    try{
+      res=await new PaymentRequest([{supportedMethods:'https://play.google.com/billing',data:{sku:PLAY_IDS[i]}}],
+        {total:{label:'Total',amount:{currency:'USD',value:'0'}}}).show();
+    }catch(e){ppMsg(e.name==='AbortError'?'Payment cancelled.':'Google Play could not start the purchase.',e.name!=='AbortError');await restore();busy=false;return}
+    try{const token=res.details.purchaseToken||res.details.token;await res.complete('success');await give(PLAY_IDS[i],token)}
+    catch(e){console.warn(e);ppMsg('Purchase not finished. Reopen the game to finish it.',1)}
+    busy=false;
+  }
+  $('appcss').textContent='.tabs,#pps,#ppsb,#subr,#subx{display:none!important}';
+  $('buyb').textContent='💵 BUY POINTS';
+  const subs=$('pp').querySelectorAll('p.sub');
+  subs[0].textContent='REAL MONEY · PAID SECURELY WITH GOOGLE PLAY';
+  subs[subs.length-1].textContent='Points are saved on this device.';
+  const b=document.createElement('button');b.className='btn money';b.textContent='BUY WITH GOOGLE PLAY';
+  b.onclick=e=>{e.stopPropagation();buy()};$('ppb').appendChild(b);
+  $('buyb').onclick=e=>{e.stopPropagation();ppTab(1);$('pp').hidden=false;restore()};
+  restore();
+})();
 {const g=subCheck();if(g){$('res').textContent='★ MONTHLY PASS: +'+g.toLocaleString()+' POINTS ADDED'}}
 
 
